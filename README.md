@@ -1,33 +1,57 @@
 # itu-5g-energy-modelling
 
-Baseline solution for the base-station energy consumption modelling task of the ITU AI/ML in 5G
-Challenge 2023. The model predicts the hourly energy use of a 5G base station (BS) from its cell
-configuration, hourly cell load and energy-saving (ES) modes.
+Solution for the base-station (BS) energy consumption modelling task of the ITU AI/ML in 5G
+Challenge 2023. The models predict the hourly energy use of a 5G BS from its cell configuration,
+hourly cell load and energy-saving (ES) modes. Energy is never used as a feature.
 
 The challenge data is not included in this repository; obtain it from the challenge organisers.
 
-## Method
+## Files
 
-Per (BS, hour) features: number of cells, sum/mean/max load, ES-mode activity, antennas, bandwidth,
-TX power, frequency, load x antennas, load x bandwidth, RU type, hour of day, day of week. Energy is
-never used as a feature. Models: ridge regression, random forest, histogram gradient boosting
-(scikit-learn). Run: `python solve.py <data_dir> <out_dir>`.
+- `solve_v2.py`: main experiment. Ridge, random forest, gradient boosting and a small PyTorch MLP,
+  5 seeds, a split by time and a split by unseen BSs. Run: `python solve_v2.py <data_dir> <out_dir>`.
+- `solve.py`: first baseline (random hold-out of hours, scikit-learn models only, test-template predictions).
 
-## Results (my own hold-out splits of the labelled data)
+## Features
 
-| Model | WMAPE, held-out hours of seen BSs | WMAPE, unseen BSs (5-fold by BS) |
+Per (BS, hour): number of cells, sum/mean/max load, ES-mode activity, antennas, bandwidth, TX power,
+frequency, load x antennas, load x bandwidth, RU type, hour of day, day of week.
+
+## Results (WMAPE %, lower is better; mean +/- standard deviation over runs)
+
+Same training rows for every model. The MLP uses a validation set only for early stopping.
+
+**A. Split by time** (train Jan 1-4, validate Jan 5, test Jan 6-8; 5 seeds)
+
+| Model | WMAPE | RMSE |
 |---|---|---|
-| Per-BS mean | 14.4% | n/a |
-| Ridge regression | 15.8% | 15.3% |
-| Random forest | 5.5% | 11.1% |
-| Gradient boosting | 5.6% | 10.9% |
+| Gradient boosting | 5.86 +/- 0.03 | 2.47 |
+| Random forest | 6.76 +/- 0.02 | 2.89 |
+| PyTorch MLP (128-64-32, log-target, Huber loss) | 9.78 +/- 0.15 | 4.15 |
+| Per-BS mean | 12.74 | 5.33 |
+| Ridge regression | 14.91 | 5.74 |
 
-Gradient boosting RMSE: 2.29 on held-out hours, 4.41 on unseen BSs (energy range about 1 to 100).
+**B. Unseen base stations** (5-fold by BS, repeated twice with different BS shuffles; 10 runs)
+
+| Model | WMAPE | RMSE |
+|---|---|---|
+| PyTorch MLP | 10.32 +/- 0.84 | 4.24 |
+| Random forest | 10.55 +/- 0.77 | 4.31 |
+| Gradient boosting | 10.79 +/- 0.73 | 4.39 |
+| Ridge regression | 15.36 +/- 0.65 | 6.00 |
+| Per-BS mean (falls back to the global mean) | 39.30 +/- 1.13 | 13.95 |
+
+## What the results say
+
+- On new hours of known BSs, gradient boosting is clearly best; the MLP is about 4 points worse.
+- On new BSs the three non-linear models are within about 0.5 points, less than the fold-to-fold
+  spread (0.7-0.8), so the MLP's small lead there is not a reliable win.
+- Non-linear models beat the linear model and the per-BS mean by a wide margin in both splits.
 
 ## Limitations
 
-- These are not official challenge scores: the real test labels and per-row weights are not available.
-- One week of data; held-out hours sit next to training hours of the same BS, so that column is
-  optimistic. The unseen-BS column is the better estimate of generalisation.
-- One random split and one seed, no confidence intervals, no hyperparameter search.
-- Tree models on hand-made features, not deep learning.
+- Not official challenge scores: the real test labels and per-row weights are not available.
+- One week of data, hand-made features, no hyperparameter search for any model.
+- Seeds vary model randomness (and BS shuffles in B); they do not give confidence intervals on the data itself.
+- The MLP prediction is clipped to the energy range seen in the data (0.5-120); an earlier run without the
+  clip produced one absurd prediction on an unseen BS.
