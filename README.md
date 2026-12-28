@@ -1,6 +1,6 @@
 # itu-5g-energy-modelling
 
-Solution for the base-station (BS) energy consumption modelling task of the ITU AI/ML in 5G
+The base-station (BS) energy consumption modelling task of the ITU AI/ML in 5G
 Challenge 2023. The models predict the hourly energy use of a 5G BS from its cell configuration,
 hourly cell load and energy-saving (ES) modes. Energy is never used as a feature.
 
