@@ -1,6 +1,7 @@
 """ITU AI/ML in 5G Challenge 2023 - BS energy modelling, v2: fair comparison of a PyTorch MLP with
 gradient boosting, several seeds, a split by time and a split by unseen base stations.
 Usage: python solve_v2.py <data_dir> <out_dir>
+<data_dir> must contain the challenge files renamed to bs_config.csv, cell_load.csv and energy.csv.
 """
 import sys, json, time, numpy as np, pandas as pd, torch, torch.nn as nn
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
@@ -8,9 +9,9 @@ from sklearn.linear_model import Ridge
 
 D, OUT = sys.argv[1], sys.argv[2]
 torch.set_num_threads(2)
-cfg = pd.read_csv(f"{D}/imgs_2023071012123392536.csv")
-cell = pd.read_csv(f"{D}/imgs_2023071012130978799.csv")
-en = pd.read_csv(f"{D}/imgs_2023071012133740345.csv")
+cfg = pd.read_csv(f"{D}/bs_config.csv")
+cell = pd.read_csv(f"{D}/cell_load.csv")
+en = pd.read_csv(f"{D}/energy.csv")
 ES = [f"ESMode{i}" for i in range(1, 7)]
 for d in (cell, en):
     d["Time"] = pd.to_datetime(d["Time"], format="mixed")
@@ -72,7 +73,8 @@ def fit_mlp(Xtr, ytr, Xva, yva, seed, epochs=40):
         with torch.no_grad(): v = float(np.mean(np.abs(m(xv).numpy() - yv)))
         if v < best: best, bs = v, {k: t.clone() for k, t in m.state_dict().items()}
     m.load_state_dict(bs); m.eval()
-    return lambda A: np.exp(np.clip(m(torch.tensor((A - mu) / sd)).detach().numpy(), np.log(0.5), np.log(120.0)))  # energy is within 0.7-100 in the data
+    lo, hi = np.log(0.7 * ytr.min()), np.log(1.2 * ytr.max())  # keep predictions near the range of the training targets
+    return lambda A: np.exp(np.clip(m(torch.tensor((A - mu) / sd)).detach().numpy(), lo, hi))
 
 def run_models(tr, va, te, seeds):
     """tr: training rows, va: validation rows (for MLP early stopping only), te: evaluation rows."""
@@ -100,7 +102,7 @@ def summarise(out):
 
 SEEDS = [0, 1, 2, 3, 4]
 res = {}
-# ---- Split A: by time. Train = days 1-4, validation = day 5 (MLP early stopping only), test = days 6-8 ----
+# ---- Split A: by time. Train = first 4 days, validation = day 5 (MLP early stopping only), test = remaining days ----
 days = (df.Time - df.Time.min()).dt.total_seconds() // 86400
 tr, va, te = df[days < 4], df[(days >= 4) & (days < 5)], df[days >= 5]
 print("A time split", len(tr), len(va), len(te), flush=True)
@@ -117,6 +119,6 @@ for rep in range(2):
         for name, v in o.items(): B.setdefault(name, []).extend(v)
         print("B rep", rep, "fold", k, {n: round(v[-1]["WMAPE"], 2) for n, v in B.items()}, flush=True)
 res["B_unseen_BS_5fold_x2"] = summarise(B)
-res["_meta"] = {"rows": len(df), "seeds": SEEDS, "train_days": "Jan 1-4 (Jan 5 validation for MLP early stopping)", "test": "Jan 6-8"}
+res["_meta"] = {"rows": len(df), "seeds": SEEDS, "train_days": "first 4 days (day 5 validation for MLP early stopping)", "test": "remaining days"}
 json.dump(res, open(f"{OUT}/results_v2.json", "w"), indent=1)
 print(json.dumps(res, indent=1))

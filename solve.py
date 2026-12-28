@@ -1,6 +1,7 @@
 """ITU AI/ML in 5G Challenge 2023 - base-station energy consumption modelling.
 Predicts hourly BS energy from cell configuration, hourly cell load and energy-saving (ES) modes.
 Usage: python solve.py <data_dir> <out_dir>
+<data_dir> must contain the challenge files renamed to bs_config.csv, cell_load.csv, energy.csv and test_template.csv.
 """
 import sys, json, numpy as np, pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
@@ -8,10 +9,10 @@ from sklearn.linear_model import Ridge
 from sklearn.model_selection import GroupKFold
 
 D, OUT = sys.argv[1], sys.argv[2]
-cfg = pd.read_csv(f"{D}/imgs_2023071012123392536.csv")
-cell = pd.read_csv(f"{D}/imgs_2023071012130978799.csv")
-en = pd.read_csv(f"{D}/imgs_2023071012133740345.csv")
-te = pd.read_csv(f"{D}/imgs_202307101549519358.csv")
+cfg = pd.read_csv(f"{D}/bs_config.csv")
+cell = pd.read_csv(f"{D}/cell_load.csv")
+en = pd.read_csv(f"{D}/energy.csv")
+te = pd.read_csv(f"{D}/test_template.csv")
 ES = [f"ESMode{i}" for i in range(1, 7)]
 for _d in (cell, en, te):
     _d["Time"] = pd.to_datetime(_d["Time"], format="mixed", dayfirst=False)
@@ -37,7 +38,7 @@ bs_static = cfg.sort_values("CellName").groupby("BS").agg(
 X = X.merge(bs_static, on="BS", how="left")
 t = pd.to_datetime(X.Time)
 X["hour"] = t.dt.hour; X["dow"] = t.dt.dayofweek
-# BS temporal context: mean load of same BS over the whole week (known without energy)
+# BS temporal context: mean load of same BS over the whole period (known without energy)
 X["bs_load_week"] = X.groupby("BS").load_mean.transform("mean")
 FEATS = [f for f in X.columns if f not in ("BS", "Time")]
 
@@ -56,8 +57,8 @@ models = {
   "HistGradientBoosting": lambda: HistGradientBoostingRegressor(max_iter=500, learning_rate=0.08, max_leaf_nodes=63, random_state=0),
 }
 res = {}
-# (a) unseen BSs: 5-fold GroupKFold by BS  (the hardest case; mirrors the ~97 BSs absent from training)
-# (b) unseen hours of seen BSs: random 20% of hours held out (mirrors the test template, same week, missing hours)
+# (a) unseen BSs: 5-fold GroupKFold by BS  (the hardest case; mirrors base stations without energy labels in the training data)
+# (b) unseen hours of seen BSs: random 20% of hours held out (mirrors the test template: same period, missing hours)
 rng = np.random.RandomState(0)
 hours = np.sort(train.Time.unique()); hold = set(rng.choice(hours, size=int(0.2 * len(hours)), replace=False))
 is_hold = train.Time.isin(hold)

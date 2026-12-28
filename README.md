@@ -4,7 +4,7 @@ Solution for the base-station (BS) energy consumption modelling task of the ITU 
 Challenge 2023. The models predict the hourly energy use of a 5G BS from its cell configuration,
 hourly cell load and energy-saving (ES) modes. Energy is never used as a feature.
 
-The challenge data is not included in this repository; obtain it from the challenge organisers.
+The challenge data is not included in this repository and must not be added to it; obtain it from the challenge organisers and follow their terms of use. The scripts expect the data files renamed to `bs_config.csv` (BS configuration), `cell_load.csv` (hourly cell load and ES modes), `energy.csv` (hourly BS energy) and, for `solve.py` only, `test_template.csv`.
 
 ## Files
 
@@ -21,7 +21,7 @@ frequency, load x antennas, load x bandwidth, RU type, hour of day, day of week.
 
 Same training rows for every model. The MLP uses a validation set only for early stopping.
 
-**A. Split by time** (train Jan 1-4, validate Jan 5, test Jan 6-8; 5 seeds)
+**A. Split by time** (train on the first 4 days, validate on day 5, test on the remaining days; 5 seeds)
 
 | Model | WMAPE | RMSE |
 |---|---|---|
@@ -51,7 +51,7 @@ Same training rows for every model. The MLP uses a validation set only for early
 ## Limitations
 
 - Not official challenge scores: the real test labels and per-row weights are not available.
-- One week of data, hand-made features, no hyperparameter search for any model.
+- A short period of data, hand-made features, no hyperparameter search for any model.
 - Seeds vary model randomness (and BS shuffles in B); they do not give confidence intervals on the data itself.
-- The MLP prediction is clipped to the energy range seen in the data (0.5-120); an earlier run without the
+- The MLP prediction is clipped to a range derived from the training targets; an earlier run without the
   clip produced one absurd prediction on an unseen BS.
